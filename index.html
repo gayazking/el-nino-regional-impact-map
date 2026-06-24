@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a1a3a">
+<meta name="description" content="Интерактивная карта Эль-Ниньо: рейтинг климатического пиздеца по континентам и странам, основанный на реальных данных NOAA / WMO.">
+<title>🌊 Карта Эль-Ниньо · Рейтинг Пиздеца</title>
+<style>
+  :root{
+    --bg:#081226; --bg2:#0d1f42; --ink:#eaf2ff; --muted:#9fb3d6;
+    --t1:#36d399; --t2:#fbbf24; --t3:#fb923c; --t4:#ef4444; --t5:#a855f7;
+    --card:#10224a; --line:#23386b; --accent:#5eead4;
+    --sheet-h:62vh;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%;overscroll-behavior:none}
+  body{
+    font-family:"Baloo 2",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
+    background:radial-gradient(120% 80% at 50% -10%,#16336b 0%,var(--bg2) 45%,var(--bg) 100%);
+    color:var(--ink); -webkit-font-smoothing:antialiased; user-select:none;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+  .wrap{max-width:560px;margin:0 auto;min-height:100%;display:flex;flex-direction:column}
+
+  /* ---------- header ---------- */
+  header{padding:14px 16px 6px;text-align:center}
+  h1{margin:0;font-size:23px;font-weight:800;letter-spacing:.3px;
+     text-shadow:0 2px 0 rgba(0,0,0,.25)}
+  h1 .em{filter:drop-shadow(0 2px 4px rgba(0,0,0,.4))}
+  .sub{margin:3px 0 0;font-size:12px;color:var(--muted);font-weight:600}
+
+  /* ---------- global meter ---------- */
+  .gmeter{margin:10px 16px 4px;background:var(--card);border:2px solid var(--line);
+    border-radius:18px;padding:11px 14px;display:flex;align-items:center;gap:12px;
+    box-shadow:0 6px 18px rgba(0,0,0,.25)}
+  .gmeter .gbig{font-size:30px;line-height:1}
+  .gmeter .ginfo{flex:1;min-width:0}
+  .gmeter .glabel{font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+  .gmeter .gval{font-size:20px;font-weight:800;margin-top:1px}
+  .gbar{height:9px;border-radius:6px;background:#1b2c55;overflow:hidden;margin-top:6px}
+  .gbar > i{display:block;height:100%;width:0;border-radius:6px;transition:width .5s cubic-bezier(.2,.8,.2,1)}
+  .gphase{font-size:11px;font-weight:800;padding:6px 10px;border-radius:12px;white-space:nowrap}
+
+  /* ---------- tabs ---------- */
+  .tabs{display:flex;gap:6px;margin:10px 16px 0}
+  .tab{flex:1;padding:9px 4px;border-radius:14px 14px 0 0;background:#0c1c3d;border:2px solid var(--line);
+    border-bottom:none;font-size:13px;font-weight:800;color:var(--muted);text-align:center;cursor:pointer;transition:.15s}
+  .tab.active{background:var(--card);color:var(--ink);box-shadow:0 -3px 10px rgba(0,0,0,.15)}
+
+  .panel{margin:0 16px;background:var(--card);border:2px solid var(--line);border-radius:0 0 18px 18px;
+    padding:8px;flex:1;min-height:0}
+
+  /* ---------- map ---------- */
+  #mapPanel{position:relative}
+  .mapStage{position:relative;width:100%;border-radius:14px;overflow:hidden;
+    background:linear-gradient(180deg,#0a2a52 0%,#0a1f44 100%);touch-action:none}
+  svg.world{display:block;width:100%;height:auto}
+  .ocean{fill:url(#oceanG)}
+  .land{fill:#21406a;stroke:#2f5790;stroke-width:1.4;stroke-linejoin:round}
+  .marker{cursor:pointer}
+  .marker .ring{opacity:.55;transform-origin:center;transform-box:fill-box}
+  .marker .ring.pulse{animation:pulse 2.2s ease-out infinite}
+  @keyframes pulse{0%{transform:scale(.7);opacity:.7}70%{transform:scale(1.8);opacity:0}100%{opacity:0}}
+  .marker .dot{stroke:#06122b;stroke-width:1.5}
+  .marker .pin{font-size:13px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+  .legend{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 2px 2px}
+  .lg{display:flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;color:var(--muted)}
+  .lg i{width:11px;height:11px;border-radius:50%}
+  .hint{text-align:center;font-size:11px;color:var(--muted);margin:6px 0 2px;font-weight:600}
+  .geoBtn{display:block;margin:9px auto 2px;padding:10px 18px;border:none;border-radius:14px;font-size:13.5px;font-weight:800;
+    background:linear-gradient(145deg,#5eead4,#22b8a0);color:#04223a;cursor:pointer;
+    box-shadow:0 4px 12px rgba(34,184,160,.4)}
+  .geoBtn:active{transform:scale(.96)}
+  .geoBtn.loading{opacity:.7}
+  .marker.you .dot{fill:#fff;stroke:#22b8a0;stroke-width:3}
+  .marker.you .ring{fill:#5eead4}
+
+  /* ---------- ranking lists ---------- */
+  .listHead{display:flex;justify-content:space-between;align-items:center;padding:4px 6px 8px}
+  .listHead b{font-size:14px}
+  .listHead .toggle{display:flex;gap:4px}
+  .listHead .toggle span{font-size:11px;font-weight:800;padding:5px 10px;border-radius:11px;background:#0c1c3d;color:var(--muted);cursor:pointer}
+  .listHead .toggle span.on{background:var(--accent);color:#04223a}
+  .rows{overflow-y:auto;max-height:100%;-webkit-overflow-scrolling:touch}
+  .row{display:flex;align-items:center;gap:10px;padding:9px 8px;border-radius:13px;margin-bottom:6px;
+    background:#0e1f43;border:1.5px solid #1c2f59;cursor:pointer;transition:.12s}
+  .row:active{transform:scale(.985)}
+  .row .rk{font-size:12px;font-weight:800;color:var(--muted);width:22px;text-align:center}
+  .row .em{font-size:22px}
+  .row .nm{flex:1;min-width:0}
+  .row .nm b{display:block;font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .nm small{color:var(--muted);font-size:11px;font-weight:600}
+  .row .sc{text-align:right}
+  .row .sc b{font-size:17px;font-weight:800;display:block;line-height:1}
+  .row .sc small{font-size:9.5px;font-weight:800}
+  .minibar{height:6px;border-radius:4px;background:#13234a;overflow:hidden;margin-top:4px}
+  .minibar > i{display:block;height:100%;border-radius:4px}
+
+  /* ---------- timeline ---------- */
+  .timeline{margin:10px 16px 0;background:var(--card);border:2px solid var(--line);border-radius:18px;padding:12px 16px 14px;
+    box-shadow:0 6px 18px rgba(0,0,0,.22)}
+  .tlTop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .yearBig{font-size:30px;font-weight:800;line-height:1;letter-spacing:.5px}
+  .yearBig small{font-size:12px;color:var(--muted);font-weight:700;display:block;letter-spacing:.3px}
+  .playBtn{width:48px;height:48px;border-radius:50%;border:none;font-size:20px;cursor:pointer;
+    background:linear-gradient(145deg,#5eead4,#22b8a0);color:#04223a;font-weight:900;
+    box-shadow:0 4px 12px rgba(34,184,160,.45);display:flex;align-items:center;justify-content:center}
+  .playBtn:active{transform:scale(.92)}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:10px;border-radius:8px;margin:14px 0 6px;
+    background:linear-gradient(90deg,#36d399,#fbbf24,#fb923c,#ef4444,#a855f7);outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;
+    background:#fff;border:4px solid #04223a;box-shadow:0 3px 8px rgba(0,0,0,.4);cursor:pointer;margin-top:0}
+  input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#fff;border:4px solid #04223a;cursor:pointer}
+  .ticks{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);font-weight:700;padding:0 2px}
+  .ticks span{position:relative;width:0;text-align:center}
+  .phaseChip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;padding:6px 12px;border-radius:13px;margin-top:8px}
+
+  footer{padding:14px 18px calc(18px + env(safe-area-inset-bottom));text-align:center;color:var(--muted);font-size:10.5px;line-height:1.5}
+  footer a{color:var(--accent);text-decoration:none}
+
+  /* ---------- bottom sheet ---------- */
+  .scrim{position:fixed;inset:0;background:rgba(2,8,22,.55);opacity:0;pointer-events:none;transition:.25s;z-index:40;backdrop-filter:blur(2px)}
+  .scrim.show{opacity:1;pointer-events:auto}
+  .sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;max-width:560px;margin:0 auto;
+    background:linear-gradient(180deg,#13284f,#0d1d3f);border-radius:24px 24px 0 0;
+    border:2px solid var(--line);border-bottom:none;transform:translateY(110%);transition:transform .32s cubic-bezier(.2,.85,.25,1);
+    max-height:88vh;display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(0,0,0,.5)}
+  .sheet.show{transform:translateY(0)}
+  .grip{width:44px;height:5px;border-radius:3px;background:#3a558c;margin:9px auto 4px}
+  .shHead{padding:4px 18px 12px;display:flex;align-items:center;gap:12px;border-bottom:1.5px solid var(--line)}
+  .shHead .bem{font-size:42px;line-height:1;filter:drop-shadow(0 3px 5px rgba(0,0,0,.4))}
+  .shHead .ht{flex:1;min-width:0}
+  .shHead h2{margin:0;font-size:20px;font-weight:800}
+  .shHead .reg{font-size:12px;color:var(--muted);font-weight:600}
+  .shScore{text-align:center;padding:6px 10px;border-radius:16px;min-width:74px}
+  .shScore b{font-size:26px;font-weight:800;display:block;line-height:1}
+  .shScore small{font-size:9px;font-weight:800;letter-spacing:.3px}
+  .shBody{padding:14px 18px calc(20px + env(safe-area-inset-bottom));overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .verdict{font-size:15px;font-weight:700;line-height:1.45;margin:0 0 12px}
+  .statGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+  .stat{background:#0e2046;border:1.5px solid #20366a;border-radius:13px;padding:9px 11px}
+  .stat .k{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.4px}
+  .stat .v{font-size:15px;font-weight:800;margin-top:2px}
+  .secT{font-size:12px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:.6px;margin:4px 0 7px}
+  .haz{display:flex;gap:9px;align-items:flex-start;background:#0e2046;border-radius:12px;padding:9px 11px;margin-bottom:7px;border:1.5px solid #20366a}
+  .haz .hi{font-size:19px}
+  .haz .ht2{font-size:13px;font-weight:700;line-height:1.4}
+  .miniTl{display:flex;gap:3px;align-items:flex-end;height:46px;margin:6px 0 4px}
+  .miniTl .b{flex:1;border-radius:4px 4px 0 0;min-height:5px;position:relative;transition:.2s}
+  .miniTl .b.cur{outline:2px solid #fff;outline-offset:1px}
+  .miniTlx{display:flex;gap:3px}
+  .miniTlx span{flex:1;text-align:center;font-size:8.5px;color:var(--muted);font-weight:700}
+  .src{font-size:11px;color:var(--muted);line-height:1.5;margin-top:10px}
+  .src a{color:var(--accent);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="em">🌊</span> Карта Эль-Ниньо <span class="em">🔥</span></h1>
+    <div class="sub">Рейтинг климатического пиздеца · реальные данные NOAA / WMO</div>
+  </header>
+
+  <!-- global chaos meter -->
+  <div class="gmeter">
+    <div class="gbig" id="gEmoji">🌍</div>
+    <div class="ginfo">
+      <div class="glabel">Планетарный пиздец-индекс</div>
+      <div class="gval" id="gVal">—</div>
+      <div class="gbar"><i id="gFill"></i></div>
+    </div>
+    <div class="gphase" id="gPhase">—</div>
+  </div>
+
+  <!-- tabs -->
+  <div class="tabs">
+    <div class="tab active" data-tab="map">🗺️ Карта</div>
+    <div class="tab" data-tab="rank">🏆 Рейтинг</div>
+  </div>
+
+  <div class="panel" id="mapPanel">
+    <div class="mapStage">
+      <svg class="world" viewBox="0 0 1000 500" id="worldSvg" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <radialGradient id="oceanG" cx="50%" cy="30%" r="90%">
+            <stop offset="0%" stop-color="#0e3360"/>
+            <stop offset="100%" stop-color="#071a38"/>
+          </radialGradient>
+        </defs>
+        <rect class="ocean" x="0" y="0" width="1000" height="500"/>
+        <g id="landG"></g>
+        <g id="markerG"></g>
+      </svg>
+    </div>
+    <div class="legend" id="legend"></div>
+    <button class="geoBtn" id="geoBtn">📍 Что будет у меня?</button>
+    <div class="hint" id="mapHint">👆 Тапни по очагу — узнаешь, что там будет твориться</div>
+  </div>
+
+  <div class="panel" id="rankPanel" style="display:none">
+    <div class="listHead">
+      <b id="rankTitle">🌍 Страны по уровню пиздеца</b>
+      <div class="toggle">
+        <span class="on" data-scope="country">Страны</span>
+        <span data-scope="cont">Континенты</span>
+      </div>
+    </div>
+    <div class="rows" id="rankRows"></div>
+  </div>
+
+  <!-- timeline -->
+  <div class="timeline">
+    <div class="tlTop">
+      <div class="yearBig"><span id="yearLbl">2026</span><small id="yearTag">перемотай года ⟶</small></div>
+      <button class="playBtn" id="playBtn" aria-label="play">▶</button>
+    </div>
+    <input type="range" id="yearSlider" min="2023" max="2030" step="1" value="2026">
+    <div class="ticks" id="ticks"></div>
+    <div><span class="phaseChip" id="phaseChip">—</span></div>
+  </div>
+
+  <footer>
+    Сделано как игра, но цифры — настоящие. Фазы ENSO и региональные эффекты по данным
+    <a href="https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso_advisory/ensodisc.shtml" target="_blank" rel="noopener">NOAA CPC</a>,
+    <a href="https://wmo.int/" target="_blank" rel="noopener">WMO</a> и
+    <a href="https://www.unocha.org/" target="_blank" rel="noopener">UN OCHA</a>.
+    Прогноз 2026 — формирующийся «супер-Эль-Ниньо» (Niño 3.4 ≈ +1.7 °C).
+    Рейтинг «пиздеца» — игровая шкала риска, не официальный индекс.
+  </footer>
+</div>
+
+<!-- bottom sheet -->
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet">
+  <div class="grip"></div>
+  <div class="shHead">
+    <div class="bem" id="shEm">🌋</div>
+    <div class="ht"><h2 id="shName">—</h2><div class="reg" id="shReg">—</div></div>
+    <div class="shScore" id="shScore"><b>—</b><small>ПИЗДЕЦ</small></div>
+  </div>
+  <div class="shBody">
+    <p class="verdict" id="shVerdict">—</p>
+    <div class="statGrid" id="shStats"></div>
+    <div class="secT">⚠️ Что прилетит</div>
+    <div id="shHaz"></div>
+    <div class="secT" style="margin-top:14px">📈 Динамика 2023 → 2030</div>
+    <div class="miniTl" id="shMiniTl"></div>
+    <div class="miniTlx" id="shMiniTlx"></div>
+    <div class="src" id="shSrc"></div>
+  </div>
+</div>
+
+<script>
+/* =====================================================================
+   ДАННЫЕ. Научная основа:
+   - Фазы ENSO по годам (индекс Niño 3.4, знак: + Эль-Ниньо / − Ла-Нинья)
+     2023/24 сильный Эль-Ниньо → 2024/25 Ла-Нинья → 2025 нейтрал →
+     2026 формирующийся СУПЕР Эль-Ниньо (≈+1.7°C, прогноз "very strong") →
+     спад и колебания 2027–2030. Источник: NOAA CPC / IRI / WMO (июнь 2026).
+   - Региональные реакции — устойчивые телеконнекции ENSO, подтверждённые
+     гуманитарными сводками 2023/24 (UN OCHA): >60 млн пострадавших.
+   ===================================================================== */
+
+// Индекс ENSO по годам (амплитуда, знак). Климат-усиление растёт со временем.
+const ENSO = {
+  2023:{v:+0.9, name:"Эль-Ниньо (сильный)"},
+  2024:{v:+0.6, name:"Эль-Ниньо → спад"},
+  2025:{v:-0.5, name:"Ла-Нинья (слабая)"},
+  2026:{v:+1.25,name:"СУПЕР Эль-Ниньо ⚡"},
+  2027:{v:+0.45,name:"Эль-Ниньо (спад)"},
+  2028:{v:-0.45,name:"Ла-Нинья"},
+  2029:{v:+0.30,name:"Нейтрал → слаб. Эль-Ниньо"},
+  2030:{v:+0.70,name:"Эль-Ниньо (умеренный)"}
+};
+const YEARS = Object.keys(ENSO).map(Number).sort((a,b)=>a-b);
+
+// Тиры пиздеца
+const TIERS = [
+  {min:0,  c:'#36d399', em:'🟢', name:'СПОКОЙНО',     word:'тихо'},
+  {min:26, c:'#fbbf24', em:'🟡', name:'ПОТРЯХИВАЕТ',  word:'нервно'},
+  {min:46, c:'#fb923c', em:'🟠', name:'ЖАРА',         word:'горячо'},
+  {min:66, c:'#ef4444', em:'🔴', name:'ПИЗДЕЦ',       word:'жёстко'},
+  {min:83, c:'#a855f7', em:'🟣', name:'АПОКАЛИПСИС',  word:'капец'}
+];
+function tier(s){let t=TIERS[0];for(const x of TIERS)if(s>=x.min)t=x;return t;}
+
+// Регионы-очаги. sens>0: пиздец растёт в Эль-Ниньо; sens<0: в Ла-Нинья.
+// lon/lat — реальные координаты. base — фоновый риск. pop — млн людей в зоне риска.
+const R = [
+  {id:'peru', em:'🌊', name:'Перу и Эквадор', reg:'Южная Америка · тихоокеанское побережье',
+   lon:-78,lat:-8, cont:'Южная Америка', sens:+1.0, base:24, pop:18,
+   el:['🌧️ Катастрофические ливни','🌊 Наводнения и сели','🦟 Вспышки лихорадки денге'],
+   ln:['🏜️ Засуха на побережье','🐟 Возврат рыбы (плюс рыбакам)'],
+   note:'Эль-Ниньо здесь "родился": тёплая вода у берега = экстремальные дожди. В 2023/24 — наводнения и оползни.'},
+
+  {id:'amazon', em:'🌳', name:'Амазония', reg:'Бразилия · бассейн Амазонки',
+   lon:-62,lat:-4, cont:'Южная Америка', sens:+0.85, base:26, pop:30,
+   el:['🔥 Рекордные лесные пожары','🏜️ Дефицит воды до 68% площади','💨 Дымовой смог над городами'],
+   ln:['🌧️ Сильные дожди и паводки рек'],
+   note:'Засуха Sep–Dec 2023: до 68.2% бассейна в дефиците воды — рекорд. Падает поглощение углерода.'},
+
+  {id:'nebrazil', em:'🌽', name:'Северо-Восток Бразилии', reg:'Южная Америка · сертан',
+   lon:-40,lat:-9, cont:'Южная Америка', sens:+0.7, base:22, pop:25,
+   el:['🏜️ Засуха, гибель урожая','💧 Дефицит питьевой воды'],
+   ln:['🌧️ Возврат дождей'],
+   note:'Классическая телеконнекция: Эль-Ниньо смещает дожди, сертан сохнет.'},
+
+  {id:'laplata', em:'🐄', name:'Аргентина и Уругвай', reg:'Южная Америка · Ла-Плата / Пампа',
+   lon:-60,lat:-33, cont:'Южная Америка', sens:+0.55, base:18, pop:20,
+   el:['🌧️ Проливные дожди, паводки','🌾 Риск для сои и кукурузы'],
+   ln:['🏜️ Жёсткая засуха в Пампе (как 2022/23)'],
+   note:'Здесь Эль-Ниньо обычно приносит ВЛАГУ — а вот Ла-Нинья = разрушительная засуха.'},
+
+  {id:'califus', em:'⛈️', name:'Юг США и Калифорния', reg:'Северная Америка',
+   lon:-118,lat:34, cont:'Северная Америка', sens:+0.6, base:20, pop:40,
+   el:['🌧️ Атмосферные реки и потопы','🏔️ Снежные бури на юге','🌊 Эрозия побережья'],
+   ln:['🔥 Сушь и пожары на юго-западе'],
+   note:'Эль-Ниньо разворачивает струйное течение на юг → шторма в Калифорнии и на Gulf Coast.'},
+
+  {id:'mexca', em:'🌵', name:'Мексика и Центр. Америка', reg:'Северная Америка · «Сухой коридор»',
+   lon:-90,lat:15, cont:'Северная Америка', sens:+0.65, base:23, pop:22,
+   el:['🏜️ Засуха «Сухого коридора»','🌽 Потеря урожая, голод','🔥 Лесные пожары'],
+   ln:['🌀 Активнее атлантические ураганы'],
+   note:'«Dry Corridor» — миллионы людей нуждались в продпомощи в 2023/24 (UN OCHA).'},
+
+  {id:'caribhur', em:'🌀', name:'Атлантика и Карибы', reg:'Северная Америка · сезон ураганов',
+   lon:-65,lat:22, cont:'Северная Америка', sens:-0.6, base:22, pop:35,
+   el:['🍃 Сдвиг ветра ГАСИТ ураганы (легче)'],
+   ln:['🌀 Гиперактивный сезон ураганов','🌊 Штормовые нагоны, эвакуации'],
+   note:'Редкий «инверсный» регион: Эль-Ниньо = МЕНЬШЕ ураганов в Атлантике. Главный риск тут в Ла-Нинью.'},
+
+  {id:'eastafr', em:'🌧️', name:'Восточная Африка / Рог', reg:'Африка · Кения, Сомали, Эфиопия',
+   lon:42,lat:3, cont:'Африка', sens:+0.8, base:25, pop:45,
+   el:['🌊 Экстремальные ливни и потопы','🏠 Сотни тысяч перемещённых','🦟 Вспышки малярии и холеры'],
+   ln:['🏜️ Многолетняя засуха, голод'],
+   note:'В 2023/24 наводнения смыли инфраструктуру и переселили сотни тысяч людей.'},
+
+  {id:'southafr', em:'🌽', name:'Юг Африки', reg:'Африка · Замбия, Зимбабве, Малави, Мозамбик',
+   lon:28,lat:-18, cont:'Африка', sens:+0.9, base:27, pop:60,
+   el:['🏜️ Сильнейшая засуха за 40+ лет','🌽 Массовая гибель урожая','🍽️ 20+ млн под угрозой голода'],
+   ln:['🌧️ Дожди, локальные паводки'],
+   note:'2024: осадки — минимум за 40 лет. >20 млн человек в риске острого голода (UN OCHA).'},
+
+  {id:'sahel', em:'🏜️', name:'Сахель / Зап. Африка', reg:'Африка',
+   lon:5,lat:14, cont:'Африка', sens:+0.35, base:24, pop:30,
+   el:['🌾 Неустойчивый сезон дождей','🦗 Риск для урожая'],
+   ln:['🌧️ Чаще влажные муссонные годы'],
+   note:'Сигнал слабее и переменчив, но добавляется к хронической уязвимости региона.'},
+
+  {id:'india', em:'🌾', name:'Индия и Юж. Азия', reg:'Азия · муссон',
+   lon:79,lat:22, cont:'Азия', sens:+0.7, base:24, pop:120,
+   el:['🌦️ Ослабление муссона','🏜️ Засуха, удар по урожаю','🔥 Экстремальная жара перед муссоном'],
+   ln:['🌧️ Сильный муссон, наводнения'],
+   note:'Эль-Ниньо часто = слабый муссон. Для аграрной экономики это прямой риск.'},
+
+  {id:'seasia', em:'🔥', name:'Индонезия и Ю-В Азия', reg:'Азия · «Морской континент»',
+   lon:113,lat:-2, cont:'Азия', sens:+0.95, base:28, pop:80,
+   el:['🔥 Торфяные и лесные пожары','💨 Трансграничный дымовой смог','🏜️ Засуха, срыв урожая риса'],
+   ln:['🌧️ Экстремальные ливни, оползни'],
+   note:'Самая сильная телеконнекция: Эль-Ниньо сушит «Морской континент» → пожары и смог.'},
+
+  {id:'phil', em:'🌪️', name:'Филиппины', reg:'Азия',
+   lon:122,lat:13, cont:'Азия', sens:+0.6, base:25, pop:40,
+   el:['🏜️ Засуха, нехватка воды','🌾 Удар по рису и сахару'],
+   ln:['🌀 Больше тайфунов и ливней'],
+   note:'Эль-Ниньо снижает осадки; зато Ла-Нинья усиливает тайфуны.'},
+
+  {id:'eastasia', em:'🌧️', name:'Китай, Япония, Корея', reg:'Азия · Восточная Азия',
+   lon:118,lat:33, cont:'Азия', sens:+0.45, base:20, pop:70,
+   el:['🌧️ Паводки в долине Янцзы','❄️ Мягче зима на севере'],
+   ln:['🥶 Холодные вторжения, снегопады'],
+   note:'Эль-Ниньо смещает летний пояс дождей — паводковые риски по Янцзы.'},
+
+  {id:'auseast', em:'🔥', name:'Восточная Австралия', reg:'Океания',
+   lon:148,lat:-27, cont:'Океания', sens:+0.9, base:24, pop:18,
+   el:['🔥 Сезон бушфайров','🏜️ Засуха, падение урожая','🌡️ Рекордная жара'],
+   ln:['🌊 Масштабные наводнения (как 2022)'],
+   note:'Эль-Ниньо = жара и пожары (вспомни 2019/20 Black Summer). Ла-Нинья = потопы.'},
+
+  {id:'pacific', em:'🏝️', name:'Острова Тихого океана', reg:'Океания · Фиджи, Кирибати, Самоа',
+   lon:178,lat:-12, cont:'Океания', sens:+0.5, base:26, pop:5,
+   el:['🏜️ Засуха, нехватка пресной воды','🐟 Уход рыбы на восток','🌊 Сдвиг циклонов'],
+   ln:['🌀 Циклоны западнее, ближе к островам'],
+   note:'Малые острова крайне уязвимы: засухи + сдвиги рыболовства бьют по жизнеобеспечению.'},
+
+  {id:'westeur', em:'🌫️', name:'Западная Европа', reg:'Европа',
+   lon:5,lat:48, cont:'Европа', sens:+0.25, base:16, pop:50,
+   el:['🥶 Тенденция к холодным зимним эпизодам','🌧️ Влажная поздняя зима на юге'],
+   ln:['🌬️ Более мягкие, ветреные зимы'],
+   note:'Сигнал слабый и непрямой — Европа далеко от Тихого океана, эффект «фоновый».'},
+
+  {id:'medit', em:'☀️', name:'Средиземноморье', reg:'Европа · Юг',
+   lon:15,lat:38, cont:'Европа', sens:+0.3, base:18, pop:40,
+   el:['🌧️ Влажнее на западе бассейна','🌊 Локальные ливневые паводки'],
+   ln:['🏜️ Суше, риск засух и пожаров'],
+   note:'Отклик умеренный и сезонный; усиливается общим потеплением Средиземноморья.'},
+
+  {id:'png', em:'🥶', name:'Папуа — Новая Гвинея', reg:'Океания · высокогорье',
+   lon:144,lat:-6, cont:'Океания', sens:+0.9, base:26, pop:9,
+   el:['🏜️ Жестокая засуха','❄️ Заморозки в высокогорье, гибель посевов','🍽️ Голод в удалённых деревнях'],
+   ln:['🌧️ Сильные дожди, оползни'],
+   note:'Один из сильнейших откликов: в сильный Эль-Ниньо — засуха + редкие морозы в горах (как 1997 и 2015).'},
+
+  {id:'mekong', em:'🌾', name:'Бассейн Меконга', reg:'Азия · Таиланд, Вьетнам, Камбоджа, Лаос',
+   lon:105,lat:15, cont:'Азия', sens:+0.75, base:24, pop:65,
+   el:['🏜️ Засуха, рекордно низкий уровень реки','🧂 Соляное вторжение в дельту','🌾 Удар по урожаю риса'],
+   ln:['🌧️ Паводки в низовьях'],
+   note:'Эль-Ниньо сушит материковую Ю-В Азию; дельта Меконга страдает от засоления.'},
+
+  {id:'chile', em:'⛰️', name:'Центральное Чили', reg:'Южная Америка',
+   lon:-71,lat:-34, cont:'Южная Америка', sens:+0.45, base:18, pop:15,
+   el:['🌧️ Больше дождей, паводки в долинах'],
+   ln:['🏜️ Углубление мегазасухи, нехватка воды','🔥 Лесные пожары'],
+   note:'Здесь Эль-Ниньо приносит влагу; главный риск — Ла-Нинья, продлевающая многолетнюю засуху.'},
+
+  {id:'pnw', em:'🌲', name:'Северо-запад США и Канады', reg:'Северная Америка · Тихоокеанский СЗ',
+   lon:-122,lat:47, cont:'Северная Америка', sens:+0.45, base:16, pop:18,
+   el:['🌡️ Тёплая малоснежная зима','🏔️ Дефицит снегозапаса → летняя сушь','🔥 Риск пожаров летом'],
+   ln:['❄️ Снегопады, холод, паводки рек'],
+   note:'Эль-Ниньо отклоняет шторма к югу: на СЗ — теплее и суше, мало снега в горах.'},
+
+  {id:'prairies', em:'🌾', name:'Канадские прерии и север США', reg:'Северная Америка',
+   lon:-104,lat:50, cont:'Северная Америка', sens:+0.4, base:15, pop:20,
+   el:['🌡️ Мягкая зима','🏜️ Весенне-летняя засуха, риск для пшеницы'],
+   ln:['🥶 Суровые морозы и метели'],
+   note:'Северные равнины в Эль-Ниньо обычно теплее и суше — риск для зерновых.'},
+
+  {id:'madagascar', em:'🌀', name:'Мадагаскар', reg:'Африка · Индийский океан',
+   lon:47,lat:-19, cont:'Африка', sens:+0.55, base:24, pop:14,
+   el:['🏜️ Засуха на юге, продовольственный кризис','🌪️ Сдвиг траектории циклонов'],
+   ln:['🌀 Больше разрушительных циклонов'],
+   note:'Юг острова уже балансирует на грани голода; сдвиги осадков бьют сильнее всего.'},
+
+  {id:'nz', em:'🌬️', name:'Новая Зеландия', reg:'Океания',
+   lon:172,lat:-42, cont:'Океания', sens:+0.4, base:14, pop:5,
+   el:['🌬️ Усиление западных ветров','🏜️ Засуха на востоке островов','🌊 Паводки на западе'],
+   ln:['🌡️ Тёплее, влажнее на северо-востоке'],
+   note:'Эль-Ниньо раскручивает западные ветры: сухой восток, мокрый запад.'},
+
+  {id:'mideast', em:'🏜️', name:'Ближний Восток и Иран', reg:'Азия · Юго-Западная Азия',
+   lon:50,lat:31, cont:'Азия', sens:+0.35, base:17, pop:40,
+   el:['🌧️ Влажнее, риск внезапных паводков'],
+   ln:['🏜️ Суше, обострение водного дефицита'],
+   note:'Слабый, но заметный сигнал: Эль-Ниньо чуть увлажняет регион, Ла-Нинья усиливает засуху.'}
+];
+
+/* ---------- проекция lon/lat → SVG (equirectangular 1000x500) ---------- */
+const W=1000,H=500;
+function px(lon){return (lon+180)/360*W;}
+function py(lat){return (90-lat)/180*H;}
+
+/* ---------- упрощённые контуры континентов (мультяшные блобы) ---------- */
+const CONTINENTS = {
+  "Сев. Америка":[[-168,66],[-158,71],[-130,70],[-95,73],[-68,68],[-58,60],[-56,52],[-66,45],[-70,41],[-81,26],[-97,17],[-106,23],[-117,32],[-125,40],[-128,48],[-140,59],[-168,66]],
+  "Гренландия":[[-46,60],[-30,70],[-18,76],[-30,82],[-52,80],[-56,70],[-46,60]],
+  "Юж. Америка":[[-81,9],[-60,11],[-50,0],[-35,-6],[-38,-23],[-48,-26],[-58,-35],[-66,-46],[-73,-53],[-76,-45],[-71,-18],[-79,-4],[-81,9]],
+  "Африка":[[-17,15],[-9,28],[10,33],[25,32],[34,31],[43,12],[51,11],[42,-2],[40,-15],[35,-26],[20,-35],[15,-30],[9,4],[-8,5],[-17,15]],
+  "Европа":[[-10,36],[-9,44],[-4,48],[2,51],[5,58],[12,58],[28,60],[42,56],[46,48],[40,42],[28,40],[18,40],[10,44],[0,43],[-10,36]],
+  "Азия":[[40,42],[46,55],[60,72],[100,77],[140,73],[170,67],[178,64],[160,60],[140,45],[135,34],[122,30],[108,18],[95,14],[80,8],[77,9],[68,24],[58,26],[48,30],[44,38],[40,42]],
+  "Индия":[[68,24],[77,9],[80,8],[88,21],[78,30],[70,24],[68,24]],
+  "Австралия":[[113,-22],[122,-18],[130,-12],[142,-11],[146,-18],[150,-25],[153,-32],[145,-38],[135,-35],[123,-34],[115,-34],[113,-28],[113,-22]]
+};
+function blobPath(pts){
+  let d="M";
+  pts.forEach((p,i)=>{ d += (i?"L":"") + px(p[0]).toFixed(1)+" "+py(p[1]).toFixed(1)+" "; });
+  return d+"Z";
+}
+
+/* ---------- расчёт пиздец-балла региона за год ----------
+   Знак sens = ОПАСНАЯ для региона фаза (sens>0 → Эль-Ниньо, sens<0 → Ла-Нинья).
+   oppo = насколько бьёт ПРОТИВОПОЛОЖНАЯ фаза (0 = тогда тихо, 1 = тоже жёстко).
+   Тексты опасностей всегда: v>=0 → el (что несёт Эль-Ниньо), v<0 → ln (Ла-Нинья). */
+const OPPO = {peru:0.4,amazon:0.55,nebrazil:0.4,laplata:0.85,califus:0.5,mexca:0.5,
+  caribhur:0.2,eastafr:0.85,southafr:0.45,sahel:0.7,india:0.55,seasia:0.5,
+  phil:0.7,eastasia:0.7,auseast:0.7,pacific:0.6,westeur:0.7,medit:0.7,
+  png:0.4,mekong:0.6,chile:0.85,pnw:0.6,prairies:0.55,madagascar:0.6,nz:0.6,mideast:0.65};
+function score(region, year){
+  const e = ENSO[year];
+  const amp = 1 + 0.07*(year-2023);          // климат-усиление со временем
+  const effect = region.sens * e.v;           // >0 опасная фаза региона активна
+  let s;
+  if(effect>=0){ s = region.base + effect*52*amp + 5*amp; }     // своя (опасная) фаза
+  else{ const oppo = OPPO[region.id] ?? 0.6; s = region.base + Math.abs(effect)*52*amp*oppo; }
+  return Math.max(5, Math.min(100, Math.round(s)));
+}
+function activeHazards(region, year){
+  return ENSO[year].v>=0 ? region.el : region.ln;
+}
+function phaseTypeForRegion(region, year){
+  return (region.sens*ENSO[year].v>=0) ? 'опасная фаза' : 'фаза послабее';
+}
+
+/* =====================================================================
+   РЕНДЕР
+   ===================================================================== */
+let curYear = 2026;
+const landG=document.getElementById('landG');
+const markerG=document.getElementById('markerG');
+
+// континенты
+for(const [name,pts] of Object.entries(CONTINENTS)){
+  const p=document.createElementNS('http://www.w3.org/2000/svg','path');
+  p.setAttribute('d',blobPath(pts));
+  p.setAttribute('class','land');
+  landG.appendChild(p);
+}
+
+// маркеры
+const markerEls = R.map(region=>{
+  const g=document.createElementNS('http://www.w3.org/2000/svg','g');
+  g.setAttribute('class','marker');
+  g.setAttribute('transform',`translate(${px(region.lon).toFixed(1)},${py(region.lat).toFixed(1)})`);
+  g.innerHTML = `
+    <circle class="ring pulse" r="13"></circle>
+    <circle class="dot" r="13"></circle>
+    <text class="pin">${region.em}</text>`;
+  g.addEventListener('click',()=>openSheet(region));
+  markerG.appendChild(g);
+  return {region,g,ring:g.querySelector('.ring'),dot:g.querySelector('.dot')};
+});
+
+function refreshMarkers(){
+  markerEls.forEach(m=>{
+    const s=score(m.region,curYear), t=tier(s);
+    const r=10+s/100*9;             // размер по баллу
+    m.dot.setAttribute('r',r);
+    m.ring.setAttribute('r',r);
+    m.dot.setAttribute('fill',t.c);
+    m.ring.setAttribute('fill',t.c);
+    m.g.style.opacity = 0.5+s/200;
+  });
+}
+
+// легенда
+document.getElementById('legend').innerHTML = TIERS.map(t=>
+  `<span class="lg"><i style="background:${t.c}"></i>${t.name}</span>`).join('');
+
+/* ---------- глобальный индекс ---------- */
+function refreshGlobal(){
+  const arr=R.map(r=>score(r,curYear));
+  const avg=Math.round(arr.reduce((a,b)=>a+b,0)/arr.length);
+  const t=tier(avg);
+  document.getElementById('gVal').textContent = `${avg} / 100 · ${t.name}`;
+  document.getElementById('gVal').style.color=t.c;
+  document.getElementById('gFill').style.width=avg+'%';
+  document.getElementById('gFill').style.background=t.c;
+  document.getElementById('gEmoji').textContent = avg>=66?'🔥':avg>=46?'😰':avg>=26?'🌍':'😌';
+  const ph=document.getElementById('gPhase');
+  const e=ENSO[curYear];
+  ph.textContent=e.name;
+  ph.style.background = e.v>0.8 ? 'rgba(239,68,68,.25)' : e.v>0 ? 'rgba(251,146,60,.22)' : 'rgba(94,234,212,.18)';
+  ph.style.color = e.v>0.8 ? '#ff9a9a' : e.v>0 ? '#ffc899' : '#9af0e0';
+}
+
+/* ---------- таймлайн ---------- */
+const slider=document.getElementById('yearSlider');
+const ticks=document.getElementById('ticks');
+ticks.innerHTML = YEARS.map(y=>`<span>${(""+y).slice(2)}</span>`).join('');
+function setYear(y){
+  curYear=y;
+  document.getElementById('yearLbl').textContent=y;
+  const e=ENSO[y];
+  const isNow = (y===2026);
+  document.getElementById('yearTag').textContent = isNow ? '⟵ сейчас' : (y<2026?'прошлое':'прогноз');
+  const chip=document.getElementById('phaseChip');
+  chip.textContent = `Фаза ENSO: ${e.name}`;
+  chip.style.background = e.v>0.8?'rgba(239,68,68,.22)':e.v>0?'rgba(251,146,60,.2)':'rgba(94,234,212,.16)';
+  chip.style.color = e.v>0.8?'#ff9a9a':e.v>0?'#ffc899':'#9af0e0';
+  refreshMarkers(); refreshGlobal(); if(curScope) renderRank();
+  if(openRegion) fillSheet(openRegion);
+}
+slider.addEventListener('input',e=>{ stopPlay(); setYear(+e.target.value); navigator.vibrate&&navigator.vibrate(8); });
+
+let playT=null;
+function stopPlay(){ if(playT){clearInterval(playT);playT=null;document.getElementById('playBtn').textContent='▶';} }
+document.getElementById('playBtn').addEventListener('click',()=>{
+  if(playT){stopPlay();return;}
+  document.getElementById('playBtn').textContent='⏸';
+  let y = curYear>=2030 ? 2023 : curYear;
+  playT=setInterval(()=>{
+    y++; if(y>2030){ stopPlay(); return; }
+    slider.value=y; setYear(y); navigator.vibrate&&navigator.vibrate(6);
+  },1100);
+});
+
+/* ---------- вкладки ---------- */
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    const isMap=tab.dataset.tab==='map';
+    document.getElementById('mapPanel').style.display=isMap?'block':'none';
+    document.getElementById('rankPanel').style.display=isMap?'none':'block';
+    if(!isMap) renderRank();
+  });
+});
+
+/* ---------- рейтинг ---------- */
+let curScope='country';
+document.querySelectorAll('.listHead .toggle span').forEach(s=>{
+  s.addEventListener('click',()=>{
+    document.querySelectorAll('.listHead .toggle span').forEach(x=>x.classList.remove('on'));
+    s.classList.add('on'); curScope=s.dataset.scope; renderRank();
+  });
+});
+function renderRank(){
+  const rows=document.getElementById('rankRows');
+  const title=document.getElementById('rankTitle');
+  let items;
+  if(curScope==='country'){
+    title.textContent='🌍 Очаги по уровню пиздеца';
+    items = R.map(r=>({em:r.em,name:r.name,reg:r.reg,s:score(r,curYear),region:r}))
+             .sort((a,b)=>b.s-a.s);
+  }else{
+    title.textContent='🌎 Континенты по уровню пиздеца';
+    const map={};
+    R.forEach(r=>{ (map[r.cont]=map[r.cont]||[]).push(score(r,curYear)); });
+    const emo={'Южная Америка':'🌎','Северная Америка':'🌎','Африка':'🌍','Азия':'🌏','Океания':'🦘','Европа':'🏰'};
+    items=Object.entries(map).map(([c,a])=>({em:emo[c]||'🌍',name:c,
+      reg:a.length+' очаг(ов) в зоне риска',s:Math.round(a.reduce((x,y)=>x+y,0)/a.length)}))
+      .sort((a,b)=>b.s-a.s);
+  }
+  rows.innerHTML=items.map((it,i)=>{
+    const t=tier(it.s);
+    const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1);
+    return `<div class="row" data-i="${i}">
+      <div class="rk">${medal}</div>
+      <div class="em">${it.em}</div>
+      <div class="nm"><b>${it.name}</b><small>${it.reg}</small>
+        <div class="minibar"><i style="width:${it.s}%;background:${t.c}"></i></div></div>
+      <div class="sc"><b style="color:${t.c}">${it.s}</b><small style="color:${t.c}">${t.em} ${t.name}</small></div>
+    </div>`;
+  }).join('');
+  if(curScope==='country'){
+    rows.querySelectorAll('.row').forEach((row,i)=>row.addEventListener('click',()=>openSheet(items[i].region)));
+  }
+}
+
+/* ---------- bottom sheet ---------- */
+const scrim=document.getElementById('scrim'), sheet=document.getElementById('sheet');
+let openRegion=null;
+function openSheet(region){ openRegion=region; fillSheet(region); scrim.classList.add('show'); sheet.classList.add('show'); navigator.vibrate&&navigator.vibrate(12); }
+function closeSheet(){ openRegion=null; scrim.classList.remove('show'); sheet.classList.remove('show'); }
+scrim.addEventListener('click',closeSheet);
+
+function fillSheet(region){
+  const s=score(region,curYear);
+  const tr=tier(s);
+  document.getElementById('shEm').textContent=region.em;
+  document.getElementById('shName').textContent=region.name;
+  document.getElementById('shReg').textContent=region.reg;
+  const sc=document.getElementById('shScore');
+  sc.style.background=tr.c+'22'; sc.style.border='1.5px solid '+tr.c;
+  sc.innerHTML=`<b style="color:${tr.c}">${s}</b><small style="color:${tr.c}">${tr.em} ${tr.name}</small>`;
+
+  const e=ENSO[curYear];
+  const ptype=phaseTypeForRegion(region,curYear);
+  document.getElementById('shVerdict').textContent =
+    `${curYear} год · ${e.name}. Для региона это ${ptype} — уровень «${tr.word}» (${s}/100). ${region.note}`;
+
+  // stats
+  const all=YEARS.map(y=>score(region,y));
+  const peak=Math.max(...all), peakYear=YEARS[all.indexOf(peak)];
+  const low=Math.min(...all), lowYear=YEARS[all.indexOf(low)];
+  document.getElementById('shStats').innerHTML=`
+    <div class="stat"><div class="k">Континент</div><div class="v">${region.cont}</div></div>
+    <div class="stat"><div class="k">Людей в зоне риска</div><div class="v">~${region.pop} млн</div></div>
+    <div class="stat"><div class="k">Пик пиздеца</div><div class="v" style="color:${tier(peak).c}">${peak} · ${peakYear}</div></div>
+    <div class="stat"><div class="k">Спокойнее всего</div><div class="v" style="color:${tier(low).c}">${low} · ${lowYear}</div></div>`;
+
+  // hazards
+  document.getElementById('shHaz').innerHTML = activeHazards(region,curYear).map(h=>{
+    const sp=h.indexOf(' ');
+    return `<div class="haz"><div class="hi">${h.slice(0,sp)}</div><div class="ht2">${h.slice(sp+1)}</div></div>`;
+  }).join('');
+
+  // mini timeline
+  document.getElementById('shMiniTl').innerHTML = YEARS.map(y=>{
+    const v=score(region,y), tt=tier(v);
+    return `<div class="b ${y===curYear?'cur':''}" style="height:${v}%;background:${tt.c}"></div>`;
+  }).join('');
+  document.getElementById('shMiniTlx').innerHTML = YEARS.map(y=>`<span>${(""+y).slice(2)}</span>`).join('');
+
+  document.getElementById('shSrc').innerHTML =
+    `📚 Основа: телеконнекции ENSO (NOAA CPC), гуманитарные сводки 2023/24 (UN OCHA), прогноз WMO/IRI на 2026.
+     Баллы — игровая модель риска от фазы ENSO, базовой уязвимости региона и тренда потепления.`;
+}
+
+/* ---------- геолокация: "что будет у меня" ---------- */
+function haversine(la1,lo1,la2,lo2){
+  const R=6371,toR=x=>x*Math.PI/180;
+  const dLa=toR(la2-la1),dLo=toR(lo2-lo1);
+  const a=Math.sin(dLa/2)**2+Math.cos(toR(la1))*Math.cos(toR(la2))*Math.sin(dLo/2)**2;
+  return 2*R*Math.asin(Math.sqrt(a));
+}
+let youMarker=null;
+function placeYou(lat,lon){
+  if(!youMarker){
+    youMarker=document.createElementNS('http://www.w3.org/2000/svg','g');
+    youMarker.setAttribute('class','marker you');
+    youMarker.innerHTML=`<circle class="ring pulse" r="9"></circle><circle class="dot" r="7"></circle><text class="pin">📍</text>`;
+    markerG.appendChild(youMarker);
+  }
+  youMarker.setAttribute('transform',`translate(${px(lon).toFixed(1)},${py(lat).toFixed(1)})`);
+}
+const geoBtn=document.getElementById('geoBtn'), mapHint=document.getElementById('mapHint');
+geoBtn.addEventListener('click',()=>{
+  if(!navigator.geolocation){ mapHint.textContent='⚠️ Геолокация недоступна в этом браузере'; return; }
+  geoBtn.classList.add('loading'); geoBtn.textContent='📡 Ищу тебя…';
+  navigator.geolocation.getCurrentPosition(pos=>{
+    const {latitude:lat,longitude:lon}=pos.coords;
+    placeYou(lat,lon);
+    let best=null,bd=1e9;
+    R.forEach(r=>{ const d=haversine(lat,lon,r.lat,r.lon); if(d<bd){bd=d;best=r;} });
+    geoBtn.classList.remove('loading'); geoBtn.textContent='📍 Что будет у меня?';
+    mapHint.innerHTML=`📍 Ты рядом с очагом «<b>${best.name}</b>» (~${Math.round(bd)} км). Открываю сводку…`;
+    navigator.vibrate&&navigator.vibrate(20);
+    openSheet(best);
+  },err=>{
+    geoBtn.classList.remove('loading'); geoBtn.textContent='📍 Что будет у меня?';
+    mapHint.textContent = err.code===1 ? '🚫 Доступ к геолокации запрещён — разреши в настройках' : '⚠️ Не удалось определить местоположение';
+  },{enableHighAccuracy:false,timeout:10000,maximumAge:600000});
+});
+
+/* ---------- init ---------- */
+slider.value=2026;
+setYear(2026);
+renderRank();
+</script>
+</body>
+</html>
